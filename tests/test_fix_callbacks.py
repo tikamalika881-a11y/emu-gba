@@ -10,7 +10,7 @@ class FixCallbackTest(unittest.TestCase):
    root=Path(t); d=root/"GBA.emu"/"src"/"main"; d.mkdir(parents=True)
    (d/"GbaMemorySearch.hh").write_text('#pragma once\n#include "GBASys.hh"\n')
    (d/"EmuMenuViews.cc").write_text('''struct GbaResultCtx { uint8_t region,width; uint32_t offset; };
-std::make_unique<GbaResultCtx>(GbaResultCtx{c.region,gbaWidth,c.offset})
+std::make_unique<GbaResultCtx>(GbaResultCtx{c.region,gbaMemoryValueWidth,c.offset})
      auto& appRef=p;
      pushAndShowNewCollectValueInputView<const char*>(appRef?IG::ViewAttachParams{}:IG::ViewAttachParams{},e,
       "Nilai baru (0x untuk HEX)","0",[p](CollectTextInputView&,auto input){
