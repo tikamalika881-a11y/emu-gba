@@ -1,0 +1,82 @@
+name: Build GBA.emu Android APK
+on:
+  push:
+    branches: [main, feature/gba-memory-search]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: overlay
+      - uses: actions/checkout@v4
+        with:
+          repository: Rakashazi/emu-ex-plus-alpha
+          ref: 1c12fac5ce49badaadff2e2f210dcc30b89f4943
+          path: upstream
+          fetch-depth: 1
+      - name: Test overlay
+        run: |
+          python3 -m py_compile overlay/scripts/apply_overlay.py overlay/scripts/fix_callbacks.py
+          python3 -m unittest discover -s overlay/tests -v
+      - name: Apply memory-search overlay
+        run: |
+          python3 overlay/scripts/apply_overlay.py upstream
+          cd upstream
+          python3 ../overlay/scripts/fix_callbacks.py
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends autoconf automake autopoint bash gcc-arm-linux-gnueabi file gawk gettext git libtool libtool-bin make nasm pkg-config unzip wget
+      - uses: lukka/get-cmake@latest
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Set up Android NDK and environment
+        working-directory: upstream
+        run: |
+          NDK_VERSION='r30-beta1'
+          wget "https://dl.google.com/android/repository/android-ndk-$NDK_VERSION-linux.zip"
+          unzip -q "android-ndk-$NDK_VERSION-linux.zip"
+          mv "android-ndk-$NDK_VERSION" android-ndk
+          ROOT="$GITHUB_WORKSPACE/upstream"
+          {
+            echo "ANDROID_NDK_PATH=$ROOT/android-ndk"
+            echo "EMUFRAMEWORK_PATH=$ROOT/EmuFramework"
+            echo "IMAGINE_PATH=$ROOT/imagine"
+            echo "IMAGINE_SDK_PATH=$ROOT/imagine-sdk"
+          } >> "$GITHUB_ENV"
+          mkdir -p imagine-sdk
+      - name: Build Imagine dependencies
+        working-directory: upstream/imagine/bundle/all
+        shell: bash
+        run: ./makeAll-android.sh install
+      - name: Configure Imagine and EmuFramework
+        working-directory: upstream
+        shell: bash
+        run: |
+          export CMAKE_BUILD_PARALLEL_LEVEL="$(nproc)"
+          for project in "$IMAGINE_PATH" "$EMUFRAMEWORK_PATH"; do
+            for abi in arm64 armv7 x86 x86_64; do mkdir -p "$project/build/android-$abi/gen"; done
+          done
+          "$IMAGINE_PATH/android.sh" config
+          "$IMAGINE_PATH/android.sh" installLinks --config Release
+          "$EMUFRAMEWORK_PATH/android.sh" config
+          "$EMUFRAMEWORK_PATH/android.sh" installLinks --config Release
+      - name: Build APK
+        working-directory: upstream/GBA.emu
+        shell: bash
+        run: |
+          make -f android.mk android-apk CONFIG=Release V=1 -j"$(nproc)"
+          test -s build/android/build/outputs/apk/release/GbaEmu-release.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GBA-emu-Android
+          path: upstream/GBA.emu/build/android/build/outputs/apk/release/GbaEmu-release.apk
+          if-no-files-found: error
+          retention-days: 30
