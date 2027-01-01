@@ -24,8 +24,8 @@ once(
     "result context",
 )
 once(
-    "std::make_unique<GbaResultCtx>(GbaResultCtx{c.region,gbaWidth,c.offset})",
-    "std::make_unique<GbaResultCtx>(GbaResultCtx{this,c.region,gbaWidth,c.offset})",
+    "std::make_unique<GbaResultCtx>(GbaResultCtx{c.region,gbaMemoryValueWidth,c.offset})",
+    "std::make_unique<GbaResultCtx>(GbaResultCtx{this,c.region,gbaMemoryValueWidth,c.offset})",
     "result context initialization",
 )
 once(
