@@ -1,9 +1,14 @@
 #!/usr/bin/env python3
-"""Fix up result callbacks after the base GBA memory overlay is applied."""
+"""Complete the GBA memory-search UI callback wiring."""
 from pathlib import Path
 
-p = Path("GBA.emu/src/main/EmuMenuViews.cc")
-s = p.read_text()
+menu_path = Path("GBA.emu/src/main/EmuMenuViews.cc")
+header_path = Path("GBA.emu/src/main/GbaMemorySearch.hh")
+s = menu_path.read_text()
+h = header_path.read_text()
+if "#include <cstddef>" not in h:
+    h = h.replace('#include "GBASys.hh"\n', '#include "GBASys.hh"\n#include <cstddef>\n', 1)
+    header_path.write_text(h)
 
 def once(old, new, label):
     global s
@@ -27,9 +32,9 @@ once(
     '''     auto& appRef=p;
      pushAndShowNewCollectValueInputView<const char*>(appRef?IG::ViewAttachParams{}:IG::ViewAttachParams{},e,
       "Nilai baru (0x untuk HEX)","0",[p](CollectTextInputView&,auto input){''',
-    '''     pushAndShowNewCollectValueInputView<const char*>(p->view->attachParams(),e,
-      "Nilai baru (0x untuk HEX)",std::to_string(GbaMemorySearch::read(p->region,p->offset,p->width)),[p](CollectTextInputView&,auto input){''',
-    "edit-value dialog",
+    '''     pushAndShowNewCollectTextInputView(p->view->attachParams(),e,
+      "Nilai baru (0x untuk HEX)",std::to_string(GbaMemorySearch::read(p->region,p->offset,p->width)).c_str(),[p](CollectTextInputView&,const char* input){''',
+    "edit-value text dialog",
 )
 once(
     '''       auto* bytes=p->region?gGba.mem.internalRAM:gGba.mem.workRAM;
@@ -46,5 +51,11 @@ once(
     '''[p](const Input::Event&){auto lock=p->view->app().suspendEmulationThread();auto v=GbaMemorySearch::read(p->region,p->offset,p->width);GbaMemorySearch::toggle(p->region,p->offset,p->width,v);p->view->app().postMessage(false,"Freeze RAM diubah");}''',
     "freeze callback",
 )
-
-p.write_text(s)
+once(
+    '''pushAndShowNewCollectValueInputView<const char*>(attachParams(),e,"Nilai pencarian",std::to_string(gbaSearchValue),
+   [this](CollectTextInputView&,auto s){''',
+    '''pushAndShowNewCollectTextInputView(attachParams(),e,"Nilai pencarian",std::to_string(gbaSearchValue).c_str(),
+   [this](CollectTextInputView&,const char* s){''',
+    "search-value text dialog",
+)
+menu_path.write_text(s)
