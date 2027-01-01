@@ -35,10 +35,10 @@ namespace {
 struct GbaCandidate { uint8_t region{}; uint32_t offset{}, previous{}; };
 enum class GbaFilter { Changed, Same, Up, Down };
 std::vector<GbaCandidate> gbaCandidates;
-uint8_t gbaWidth=1;
+uint8_t gbaMemoryValueWidth=1;
 uint32_t gbaSearchValue{};
 bool gbaScanReady{};
-uint32_t gbaMask(){ return gbaWidth==4?0xffffffffu:((1u<<(gbaWidth*8))-1u); }
+uint32_t gbaMask(){ return gbaMemoryValueWidth==4?0xffffffffu:((1u<<(gbaMemoryValueWidth*8))-1u); }
 bool gbaParse(const char* s,uint32_t& v){
  if(!s||!*s)return false; char* e{}; int b=(s[0]=='0'&&(s[1]=='x'||s[1]=='X'))?16:10;
  auto n=std::strtoull(s,&e,b); if(e==s||*e||n>0xffffffffull)return false; v=uint32_t(n); return true;
@@ -47,24 +47,24 @@ void gbaResetScan(){gbaCandidates.clear();gbaScanReady=false;}
 size_t gbaExact(){
  if(!gbaScanReady){
   gbaCandidates.clear();
-  for(uint8_t r=0;r<2;r++) for(uint32_t o=0;o<=GbaMemorySearch::size(r)-gbaWidth;o++){
-   auto v=GbaMemorySearch::read(r,o,gbaWidth); if(v==gbaSearchValue)gbaCandidates.push_back({r,o,v});
+  for(uint8_t r=0;r<2;r++) for(uint32_t o=0;o<=GbaMemorySearch::size(r)-gbaMemoryValueWidth;o++){
+   auto v=GbaMemorySearch::read(r,o,gbaMemoryValueWidth); if(v==gbaSearchValue)gbaCandidates.push_back({r,o,v});
   }
   gbaScanReady=true;
  } else std::erase_if(gbaCandidates,[](GbaCandidate& c){
-  auto v=GbaMemorySearch::read(c.region,c.offset,gbaWidth); if(v!=gbaSearchValue)return true; c.previous=v; return false;
+  auto v=GbaMemorySearch::read(c.region,c.offset,gbaMemoryValueWidth); if(v!=gbaSearchValue)return true; c.previous=v; return false;
  });
  return gbaCandidates.size();
 }
 size_t gbaUnknown(){
  gbaCandidates.clear();
- for(uint8_t r=0;r<2;r++) for(uint32_t o=0;o<=GbaMemorySearch::size(r)-gbaWidth;o++)
-  gbaCandidates.push_back({r,o,GbaMemorySearch::read(r,o,gbaWidth)});
+ for(uint8_t r=0;r<2;r++) for(uint32_t o=0;o<=GbaMemorySearch::size(r)-gbaMemoryValueWidth;o++)
+  gbaCandidates.push_back({r,o,GbaMemorySearch::read(r,o,gbaMemoryValueWidth)});
  gbaScanReady=true; return gbaCandidates.size();
 }
 size_t gbaRefine(GbaFilter f){
  std::erase_if(gbaCandidates,[f](GbaCandidate& c){
-  auto v=GbaMemorySearch::read(c.region,c.offset,gbaWidth);
+  auto v=GbaMemorySearch::read(c.region,c.offset,gbaMemoryValueWidth);
   bool ok=f==GbaFilter::Changed?v!=c.previous:f==GbaFilter::Same?v==c.previous:f==GbaFilter::Up?v>c.previous:v<c.previous;
   if(ok)c.previous=v; return !ok;
  });
@@ -86,8 +86,8 @@ public:
   auto lock=app().suspendEmulationThread();
   auto count=std::min<size_t>(gbaCandidates.size(),256); rows.reserve(count*2);ctxs.reserve(count);
   for(size_t i=0;i<count;i++){
-   auto c=gbaCandidates[i]; auto ctx=std::make_unique<GbaResultCtx>(GbaResultCtx{c.region,gbaWidth,c.offset}); auto* p=ctx.get();ctxs.emplace_back(std::move(ctx));
-   auto addr=gbaAddress(c); auto val=GbaMemorySearch::read(c.region,c.offset,gbaWidth);
+   auto c=gbaCandidates[i]; auto ctx=std::make_unique<GbaResultCtx>(GbaResultCtx{c.region,gbaMemoryValueWidth,c.offset}); auto* p=ctx.get();ctxs.emplace_back(std::move(ctx));
+   auto addr=gbaAddress(c); auto val=GbaMemorySearch::read(c.region,c.offset,gbaMemoryValueWidth);
    rows.emplace_back(std::make_unique<TextMenuItem>(std::format("{:08X} = {} (ubah)",addr,val),attachParams(),
     [p](const Input::Event& e){
      auto& appRef=p;
@@ -112,8 +112,8 @@ class GbaMemorySearchView : public TableView, public MainAppHelper {
    [this](CollectTextInputView&,auto s){uint32_t v{};if(!gbaParse(s,v)||v>gbaMask())return false;gbaSearchValue=v;return true;});
  }};
  TextMenuItem widthItem{"Ukuran: 8-bit",attachParams(),[this](const Input::Event&){
-  gbaWidth=gbaWidth==1?2:gbaWidth==2?4:1;gbaSearchValue&=gbaMask();gbaResetScan();
-  widthItem.compile(std::format("Ukuran: {}-bit",gbaWidth*8));status.compile("Scan direset");
+  gbaMemoryValueWidth=gbaMemoryValueWidth==1?2:gbaMemoryValueWidth==2?4:1;gbaSearchValue&=gbaMask();gbaResetScan();
+  widthItem.compile(std::format("Ukuran: {}-bit",gbaMemoryValueWidth*8));status.compile("Scan direset");
  }};
  TextMenuItem exact{"Scan nilai tepat",attachParams(),[this](const Input::Event&){
   size_t n;{auto lock=app().suspendEmulationThread();n=gbaExact();}
